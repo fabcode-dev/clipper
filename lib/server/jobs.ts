@@ -1,15 +1,25 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { Branding, ClipStatus, JobRequest, JobStatus } from "../types";
+import {
+  CAPTION_ANIMATIONS,
+  CAPTION_FONTS,
+  CAPTION_LANGUAGES,
+  DEFAULT_BRANDING,
+  MAX_CLIPS,
+  type Branding,
+  type ClipStatus,
+  type JobRequest,
+  type JobStatus,
+} from "../types";
 import {
   buildSingleArgs,
   buildSplitArgs,
   outputSize,
   runFfmpeg,
-  wrapCaption,
-  captionFontSize,
   type Running,
 } from "./ffmpeg";
+import { requireGeminiKey, transcribe, type SpeechSource } from "./gemini";
+import { buildAss, type Cue } from "./subtitles";
 import { filePath, getMeta, makeJobDir, newId, removeFile, writeMeta, type FileMeta } from "./store";
 
 interface Job {
@@ -21,6 +31,7 @@ interface Job {
   clips: ClipStatus[];
   clipStartedAt: number[];
   running: Running;
+  abort: AbortController;
 }
 
 const g = globalThis as unknown as { __clipperJobs?: Map<string, Job> };
@@ -36,6 +47,9 @@ const num = (v: unknown, name: string, min = 0, max = 1e6) => {
 };
 const str = (v: unknown, max = 500) => (typeof v === "string" ? v.slice(0, max) : "");
 
+const color = (v: unknown, fallback: string) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : fallback);
+const oneOf = <T extends string>(v: unknown, allowed: T[]): T => (allowed.includes(v as T) ? (v as T) : allowed[0]);
+
 function cleanBranding(b: Partial<Branding> | undefined): Branding {
   const corners = ["tl", "tr", "bl", "br"];
   const positions = ["top", "center", "bottom"];
@@ -45,7 +59,15 @@ function cleanBranding(b: Partial<Branding> | undefined): Branding {
     logoSize: num(b?.logoSize ?? 18, "logo size", 3, 60),
     captionSize: num(b?.captionSize ?? 5, "caption size", 2, 12),
     captionPosition: positions.includes(b?.captionPosition as string) ? b!.captionPosition! : "bottom",
-    captionColor: typeof b?.captionColor === "string" ? b.captionColor : "#ffffff",
+    captionColor: color(b?.captionColor, DEFAULT_BRANDING.captionColor),
+    autoCaptions: b?.autoCaptions === true,
+    captionLanguage: oneOf(b?.captionLanguage, CAPTION_LANGUAGES),
+    captionFont: oneOf(b?.captionFont, CAPTION_FONTS),
+    captionAnimation: oneOf(b?.captionAnimation, CAPTION_ANIMATIONS.map((a) => a.value)),
+    captionHighlight: color(b?.captionHighlight, DEFAULT_BRANDING.captionHighlight),
+    captionBg: b?.captionBg !== false,
+    captionBgColor: color(b?.captionBgColor, DEFAULT_BRANDING.captionBgColor),
+    captionBgOpacity: num(b?.captionBgOpacity ?? 50, "caption background opacity", 0, 100),
   };
 }
 
@@ -53,6 +75,10 @@ interface Plan {
   label: string;
   duration: number;
   caption: string;
+  width: number;
+  height: number;
+  /** audio to transcribe for auto captions (empty when the clip is silent) */
+  speech: SpeechSource[];
   /** builds ffmpeg args given output path + caption file */
   build: (output: string, captionFile: string | null) => string[];
 }
@@ -61,6 +87,14 @@ async function requireVideo(id: unknown, role: string): Promise<FileMeta> {
   const m = typeof id === "string" ? await getMeta(id) : null;
   if (!m || m.kind !== "video") throw new Error(`${role} video not found — upload it again`);
   return m;
+}
+
+/** Mirrors the audio choice (and its fallbacks) used when rendering split clips. */
+function splitSpeech(audio: string, top: SpeechSource | null, bottom: SpeechSource | null): SpeechSource[] {
+  if (audio === "none") return [];
+  if (audio === "mix") return [top, bottom].filter((s) => s !== null);
+  const pick = audio === "bottom" ? (bottom ?? top) : (top ?? bottom);
+  return pick ? [pick] : [];
 }
 
 async function plan(req: JobRequest): Promise<{ plans: Plan[]; branding: Branding; logoPath?: string }> {
@@ -72,7 +106,7 @@ async function plan(req: JobRequest): Promise<{ plans: Plan[]; branding: Brandin
     else branding.logoId = undefined;
   }
   if (!Array.isArray(req.clips) || req.clips.length === 0) throw new Error("Add at least one clip");
-  if (req.clips.length > 50) throw new Error("Too many clips (max 50)");
+  if (req.clips.length > MAX_CLIPS) throw new Error(`Too many clips (max ${MAX_CLIPS})`);
 
   const plans: Plan[] = [];
 
@@ -88,6 +122,9 @@ async function plan(req: JobRequest): Promise<{ plans: Plan[]; branding: Brandin
         label: `Clip ${i + 1}`,
         duration,
         caption: str(c.caption),
+        width: w,
+        height: h,
+        speech: v.hasAudio ? [{ file: filePath(v.id), start }] : [],
         build: (output, captionFile) =>
           buildSingleArgs({
             input: filePath(v.id),
@@ -120,6 +157,13 @@ async function plan(req: JobRequest): Promise<{ plans: Plan[]; branding: Brandin
         label: `Split clip ${i + 1}`,
         duration,
         caption: str(c.caption),
+        width: 1080,
+        height: 1920,
+        speech: splitSpeech(
+          audio,
+          top.hasAudio ? { file: filePath(top.id), start: topStart } : null,
+          bottom.hasAudio ? { file: filePath(bottom.id), start: bottomStart } : null,
+        ),
         build: (output, captionFile) =>
           buildSplitArgs({
             top: filePath(top.id),
@@ -147,6 +191,7 @@ async function plan(req: JobRequest): Promise<{ plans: Plan[]; branding: Brandin
 
 export async function startJob(req: JobRequest): Promise<string> {
   const { plans, branding } = await plan(req);
+  if (branding.autoCaptions) requireGeminiKey(); // fail now rather than halfway through
   const id = newId();
   const dir = await makeJobDir(id);
 
@@ -163,6 +208,7 @@ export async function startJob(req: JobRequest): Promise<string> {
     })),
     clipStartedAt: plans.map(() => 0),
     running: { cancelled: false },
+    abort: new AbortController(),
   };
   jobs.set(id, job);
   void run(job, plans, branding, req, dir);
@@ -170,7 +216,6 @@ export async function startJob(req: JobRequest): Promise<string> {
 }
 
 async function run(job: Job, plans: Plan[], branding: Branding, req: JobRequest, dir: string) {
-  const outH = req.mode === "split" ? 1920 : 0;
   try {
     for (let i = 0; i < plans.length; i++) {
       if (job.running.cancelled) throw new Error("cancelled");
@@ -179,18 +224,26 @@ async function run(job: Job, plans: Plan[], branding: Branding, req: JobRequest,
       c.state = "running";
       job.clipStartedAt[i] = Date.now();
 
+      let cues: Cue[] = [];
+      if (branding.autoCaptions && p.speech.length) {
+        c.stage = "Transcribing";
+        cues = await transcribe(p.speech, p.duration, branding.captionLanguage, dir, job.running, job.abort.signal);
+        if (job.running.cancelled) throw new Error("cancelled");
+        c.stage = undefined;
+      }
+
       let captionFile: string | null = null;
-      if (p.caption.trim()) {
-        captionFile = `cap-${i}.txt`;
-        // width/height only matter for wrapping; approximate from the format
-        let w = 1080;
-        let h = outH || 1080;
-        if (req.mode === "single") {
-          const m = await getMeta(req.videoId);
-          [w, h] = outputSize(req.format, m?.width ?? 1280, m?.height ?? 720);
-        }
-        const fsz = captionFontSize(h, branding.captionSize);
-        await fs.writeFile(path.join(dir, captionFile), wrapCaption(p.caption, w, fsz), "utf8");
+      if (p.caption.trim() || cues.length) {
+        captionFile = `cap-${i}.ass`;
+        const ass = buildAss({
+          width: p.width,
+          height: p.height,
+          duration: p.duration,
+          headline: p.caption,
+          cues,
+          branding,
+        });
+        await fs.writeFile(path.join(dir, captionFile), ass, "utf8");
       }
 
       const outId = newId();
@@ -218,6 +271,8 @@ async function run(job: Job, plans: Plan[], branding: Branding, req: JobRequest,
         kind: "output",
         size: st.size,
         duration: p.duration,
+        width: p.width,
+        height: p.height,
       });
       c.state = "done";
       c.progress = 1;
@@ -253,7 +308,9 @@ export function getJob(id: string): JobStatus | null {
     progress: job.state === "done" ? 1 : done / total,
     elapsedMs: (job.finishedAt ?? Date.now()) - job.startedAt,
     error: job.error,
-    clips: job.clips,
+    clips: job.clips.map((c, i) =>
+      c.state === "running" ? { ...c, elapsedMs: Date.now() - job.clipStartedAt[i] } : c,
+    ),
   };
 }
 
@@ -261,6 +318,7 @@ export function cancelJob(id: string): boolean {
   const job = jobs.get(id);
   if (!job || job.state !== "running") return false;
   job.running.cancelled = true;
+  job.abort.abort();
   job.running.proc?.kill("SIGKILL");
   return true;
 }

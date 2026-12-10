@@ -11,7 +11,41 @@ Clipper cuts clips from a video, or stacks two videos into a split-screen clip, 
 | Git | any recent | Gets the code (skip if you copy the folder) |
 | A modern browser | Chrome, Edge, Firefox or Safari | The editor UI |
 
-Nothing else is required: no database, no API keys and no environment variables.
+No database is needed. A Gemini API key is needed only for AI titles and captions (see below); clipping works without it.
+
+### Gemini API key (for titles and captions)
+
+1. Create a key at https://aistudio.google.com/apikey.
+2. Create a file named `.env` in the project folder with this line:
+   ```
+   GEMINI_API_KEY=your-key-here
+   ```
+3. Restart the server.
+
+The default model is `gemini-3.8-flash`. To use another one, add `GEMINI_MODEL=model-name` to `.env`. Never commit `.env` (git already ignores it).
+
+### Meta app (for scheduling on Facebook)
+
+You need a Facebook Page that you manage.
+
+1. Go to https://developers.facebook.com/apps and press **Create app**. Choose the use case for managing your Page.
+2. In the app's permissions, add `pages_show_list`, `pages_read_engagement` and `pages_manage_posts`.
+3. Open **App settings > Basic** and copy the **App ID** and **App secret**.
+4. Add them to `.env`:
+   ```
+   META_APP_ID=your-app-id
+   META_APP_SECRET=your-app-secret
+   ```
+5. Restart the server. Open Clipper at `http://localhost:3000` (not the network IP), create a clip, and press **Schedule on Facebook > Connect Facebook**.
+
+Good to know:
+
+- **While the app is in Development mode, posts are visible only to people with a role on the app.** To make them public, switch the app to **Live** in the Meta dashboard. Meta may ask for a privacy policy URL and App Review.
+- `localhost` sign-in works in Development mode. For another address, add `<address>/api/facebook/callback` to the app's valid OAuth redirect URIs and set `META_REDIRECT_URI` to the same value.
+- If your app uses "Facebook Login for Business", create a configuration with the three permissions and set `META_LOGIN_CONFIG_ID`.
+- **A Page is missing?** Press **Disconnect**, then **Connect Facebook** again. In the Facebook window choose to edit access and tick the Page. Your account needs full control (or content access) on that Page.
+- The Page login is saved in your user folder, in `.clipper/facebook.json`. **Disconnect** deletes it.
+- Clipper has no password, so anyone who can open it on your network can post to your Page. Don't expose it to others.
 
 ## 1. Install Node.js
 
@@ -141,8 +175,8 @@ Uploads and finished clips are kept in your system temp folder under `clipper-da
 | `npm` or `node` not recognized | Reopen the terminal after installing Node. On Windows, make sure Node was added to PATH. |
 | `npm install` fails on an old Node | Run `node -v`. It must be 20.9 or newer. |
 | Port 3000 already in use | Run on another port (`npm run dev -- -p 4000`), or stop the other program. |
-| Captions are missing from the output | Captions need a system font. Windows and macOS have one by default. On Linux install one: `sudo apt-get install -y fonts-dejavu-core`. |
-| Captions show boxes instead of letters | Captions use Arial or DejaVu, which lack some scripts (for example Hindi). The font is chosen in `lib/server/ffmpeg.ts` (`findFont`). |
+| Captions use a different font than expected | The chosen font is not installed on the server. On Linux install some: `sudo apt-get install -y fonts-dejavu-core fonts-noto-core`. |
+| Captions show boxes instead of letters | The chosen font lacks that script. For Hindi or Punjabi pick **Nirmala UI** in the Captions panel. |
 | Upload says "Not a readable media file" | The file is corrupted or not a video. Try another file, or convert it to MP4. |
 | Rendering is slow | Long or high-resolution source videos take longer. Rendering uses the CPU, so close other heavy programs. |
 

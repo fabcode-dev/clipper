@@ -1,5 +1,4 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
 import type { AudioSource, Branding, Corner, OutputFormat } from "../types";
 
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
@@ -65,70 +64,6 @@ export function outputSize(format: OutputFormat, srcW: number, srcH: number): [n
   }
 }
 
-function findFont(): string | null {
-  const candidates = [
-    "C:/Windows/Fonts/arialbd.ttf",
-    "C:/Windows/Fonts/arial.ttf",
-    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
-    "/Library/Fonts/Arial Bold.ttf",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
-    "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
-  ];
-  return candidates.find((f) => existsSync(f)) ?? null;
-}
-
-/** Escape a path for use inside a quoted filtergraph option value. */
-const filterPath = (p: string) => p.replace(/\\/g, "/").replace(/:/g, "\\:");
-
-/** Greedy word-wrap, since drawtext does not wrap. */
-export function wrapCaption(text: string, width: number, fontSize: number): string {
-  const maxChars = Math.max(8, Math.floor((width * 0.86) / (fontSize * 0.54)));
-  const lines: string[] = [];
-  for (const para of text.trim().split(/\r?\n/)) {
-    let line = "";
-    for (const word of para.split(/\s+/).filter(Boolean)) {
-      if (line && (line + " " + word).length > maxChars) {
-        lines.push(line);
-        line = word;
-      } else {
-        line = line ? line + " " + word : word;
-      }
-    }
-    lines.push(line);
-  }
-  return lines.join("\n");
-}
-
-export const captionFontSize = (height: number, pct: number) => Math.round((height * pct) / 100);
-
-export function captionFilter(
-  input: string,
-  output: string,
-  textFile: string,
-  w: number,
-  h: number,
-  b: Branding,
-): string | null {
-  const font = findFont();
-  if (!font) return null;
-  const fs = captionFontSize(h, b.captionSize);
-  const y =
-    b.captionPosition === "top"
-      ? `${Math.round(h * 0.08)}`
-      : b.captionPosition === "center"
-        ? "(h-text_h)/2"
-        : `h-${Math.round(h * 0.08)}-text_h`;
-  const color = /^#[0-9a-f]{6}$/i.test(b.captionColor) ? b.captionColor : "#ffffff";
-  void w;
-  return (
-    `[${input}]drawtext=fontfile='${filterPath(font)}':textfile='${textFile}':expansion=none` +
-    `:fontsize=${fs}:fontcolor=${color}:borderw=${Math.max(1, Math.round(fs / 14))}:bordercolor=black` +
-    `:box=1:boxcolor=black@0.35:boxborderw=${Math.round(fs * 0.3)}:line_spacing=${Math.round(fs * 0.15)}` +
-    `:x=(w-text_w)/2:y=${y}[${output}]`
-  );
-}
-
 function logoFilters(logoIdx: number, base: string, out: string, w: number, corner: Corner, sizePct: number) {
   const m = Math.round(w * 0.04);
   const lw = even(w * (Math.min(60, Math.max(3, sizePct)) / 100));
@@ -142,7 +77,7 @@ const fit = (w: number, h: number) =>
 
 const ENCODE = [
   "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
-  "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-f", "mp4",
+  "-g", "90", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart", "-f", "mp4",
 ];
 
 // ---------------------------------------------------------------- builders
@@ -151,7 +86,7 @@ interface Common {
   output: string;
   logoPath?: string;
   branding: Branding;
-  /** relative to the process cwd; null if no caption */
+  /** .ass subtitle file, relative to the process cwd; null if no captions */
   captionFile: string | null;
 }
 
@@ -168,11 +103,8 @@ export function buildSingleArgs(
     cur = "v1";
   }
   if (o.captionFile) {
-    const f = captionFilter(cur, "v2", o.captionFile, o.width, o.height, o.branding);
-    if (f) {
-      parts.push(f);
-      cur = "v2";
-    }
+    parts.push(`[${cur}]ass=${o.captionFile}[v2]`);
+    cur = "v2";
   }
   args.push("-filter_complex", parts.join(";"), "-map", `[${cur}]`);
   if (o.hasAudio) args.push("-map", "0:a:0");
@@ -210,11 +142,8 @@ export function buildSplitArgs(
     cur = "v1";
   }
   if (o.captionFile) {
-    const f = captionFilter(cur, "v2", o.captionFile, W, H, o.branding);
-    if (f) {
-      parts.push(f);
-      cur = "v2";
-    }
+    parts.push(`[${cur}]ass=${o.captionFile}[v2]`);
+    cur = "v2";
   }
 
   // Audio: fall back gracefully when a source has no audio track.

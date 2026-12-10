@@ -1,7 +1,11 @@
 "use client";
-import type { Branding, CaptionPosition, Corner, UploadedFile } from "@/lib/types";
+import type { Branding, Corner, UploadedFile } from "@/lib/types";
+import CaptionPanel from "./CaptionPanel";
 import Dropzone from "./Dropzone";
-import { Label, Segmented, card } from "./ui";
+import { Label, card } from "./ui";
+
+/** The captions section is hidden for now; set to true to bring it back. */
+const SHOW_CAPTIONS: boolean = false;
 
 const corners: { v: Corner; label: string }[] = [
   { v: "tl", label: "↖" },
@@ -74,48 +78,12 @@ export default function BrandingPanel({
         </div>
       )}
 
-      <hr className="border-white/10" />
-      <div>
-        <h3 className="text-sm font-semibold text-zinc-100">Caption style</h3>
-        <p className="text-xs text-zinc-400">Type the caption text on each clip. Leave it empty for none.</p>
-      </div>
-      <div className="space-y-3">
-        <div>
-          <Label>Position</Label>
-          <Segmented<CaptionPosition>
-            value={branding.captionPosition}
-            onChange={(v) => set("captionPosition", v)}
-            options={[
-              { value: "top", label: "Top" },
-              { value: "center", label: "Middle" },
-              { value: "bottom", label: "Bottom" },
-            ]}
-          />
-        </div>
-        <div className="grid grid-cols-[1fr_auto] items-end gap-4">
-          <div>
-            <Label>Size · {branding.captionSize}%</Label>
-            <input
-              type="range"
-              min={2}
-              max={10}
-              step={0.5}
-              value={branding.captionSize}
-              onChange={(e) => set("captionSize", Number(e.target.value))}
-              className="w-full accent-violet-500"
-            />
-          </div>
-          <div>
-            <Label>Color</Label>
-            <input
-              type="color"
-              value={branding.captionColor}
-              onChange={(e) => set("captionColor", e.target.value)}
-              className="h-8 w-12 cursor-pointer rounded border border-white/10 bg-transparent"
-            />
-          </div>
-        </div>
-      </div>
+      {SHOW_CAPTIONS && (
+        <>
+          <hr className="border-white/10" />
+          <CaptionPanel branding={branding} onChange={onChange} />
+        </>
+      )}
     </div>
   );
 }

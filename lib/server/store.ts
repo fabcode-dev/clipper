@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { FacebookPost, SocialMeta } from "../types";
 
 /** Everything lives in the OS temp dir so dev-server file watching never sees it. */
 export const ROOT = path.join(os.tmpdir(), "clipper-data");
@@ -20,6 +21,8 @@ export interface FileMeta {
   width?: number;
   height?: number;
   hasAudio?: boolean;
+  social?: SocialMeta;
+  facebook?: FacebookPost[];
 }
 
 const g = globalThis as unknown as { __clipperSwept?: boolean };

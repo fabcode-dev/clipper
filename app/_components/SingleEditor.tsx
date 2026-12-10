@@ -1,10 +1,12 @@
 "use client";
 import { useRef, useState } from "react";
+import { MAX_CLIPS } from "@/lib/types";
 import type { Branding, JobRequest, OutputFormat, UploadedFile } from "@/lib/types";
 import { fileUrl, fmt } from "../_lib/format";
 import AutoSplit from "./AutoSplit";
 import Dropzone from "./Dropzone";
 import Frame from "./Frame";
+import Pager, { usePager } from "./Pager";
 import Scrubber from "./Scrubber";
 import TimeInput from "./TimeInput";
 import { Label, Segmented, btn, btnPrimary, card, field } from "./ui";
@@ -36,6 +38,7 @@ export default function SingleEditor({
   const [video, setVideo] = useState<UploadedFile | null>(null);
   const [clips, setClips] = useState<Clip[]>([]);
   const [sel, setSel] = useState<number | null>(null);
+  const pager = usePager(clips);
   const [format, setFormat] = useState<OutputFormat>("9:16");
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -88,7 +91,8 @@ export default function SingleEditor({
     void v.play();
   }
 
-  const invalid = clips.some((c) => c.end - c.start < 0.1);
+  const badIndex = clips.findIndex((c) => c.end - c.start < 0.1);
+  const invalid = badIndex >= 0;
 
   function generate() {
     if (!video) return;
@@ -163,10 +167,11 @@ export default function SingleEditor({
           <button
             type="button"
             className={btn}
-            disabled={!video}
+            disabled={!video || clips.length >= MAX_CLIPS}
             onClick={() => {
               const c = newClip(time);
               setClips((cs) => [...cs, c]);
+              pager.goToItem(clips.length);
               setSel(c.key);
             }}
           >
@@ -180,6 +185,7 @@ export default function SingleEditor({
           onApply={(chunks) => {
             const next = chunks.map((c) => ({ key: ++keySeq, start: c.start, end: c.start + c.length, caption: "" }));
             setClips(next);
+            pager.setPage(0);
             setSel(next[0]?.key ?? null);
           }}
         />
@@ -191,7 +197,9 @@ export default function SingleEditor({
         )}
 
         <div className="space-y-3">
-          {clips.map((c, i) => (
+          {pager.visible.map((c, n) => {
+            const i = pager.offset + n;
+            return (
             <div
               key={c.key}
               onClick={() => setSel(c.key)}
@@ -244,8 +252,17 @@ export default function SingleEditor({
                 onChange={(e) => update(c.key, { caption: e.target.value })}
               />
             </div>
-          ))}
+            );
+          })}
         </div>
+
+        <Pager {...pager} />
+
+        {invalid && pager.pages > 1 && (
+          <button type="button" className="text-left text-xs text-red-400 underline" onClick={() => pager.goToItem(badIndex)}>
+            Clip {badIndex + 1} has an end time before its start. Show it.
+          </button>
+        )}
 
         <button type="button" className={`${btnPrimary} w-full`} disabled={busy || !video || clips.length === 0 || invalid} onClick={generate}>
           {busy ? "Working…" : `Create ${clips.length || ""} clip${clips.length === 1 ? "" : "s"}`}

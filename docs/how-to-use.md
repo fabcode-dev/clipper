@@ -7,13 +7,36 @@ Start the app (see [setup.md](setup.md)) and open http://localhost:3000. The pag
 1. **Upload.** On the **Clip a video** tab, drop a video into the box or click to browse. A progress bar shows the upload.
 2. **Choose the output shape** under the preview: 9:16 Vertical, 1:1 Square, 16:9 or Original. The preview shows what will be kept.
 3. **Create your clips**, in either of two ways:
-   - **Automatically:** in "Auto-create clips", pick 15s, 30s, 1 min, 2 min or a custom number of seconds, then press **Generate**. The whole video is cut into back-to-back clips.
+   - **Automatically:** in "Auto-create clips", pick 15s, 30s, 1 min, 2 min or a custom number of seconds, then press **Generate**. The whole video is cut into back-to-back clips (up to 200).
    - **By hand:** drag the playhead to where a clip should start, press **Set to playhead** next to Start, move to the end point, and press **Set to playhead** next to End. You can also type the times. Press **+ Add clip at playhead** for more clips.
 4. **Check each clip** with **▶ Preview**. Remove one with ✕.
 5. *(Optional)* **Add a caption** in the "Caption" box of any clip.
 6. *(Optional)* Add a logo and set the caption style (see below).
 7. Press **Create N clips**.
-8. Watch the **timer and progress bar**. When it finishes, play each clip and press **Download MP4**.
+8. Watch the **timer and progress bar**. As clips finish, play them or press **Download**. Results appear as a list, 24 per page, with each video beside its title and captions. Press **Download all** to get every clip in one ZIP file.
+
+## Titles, tags and captions
+
+These are written automatically after your clips render.
+
+1. Wait for "Titles and captions are ready" above the clips.
+2. Press **Edit details** on a clip to read or change the title, description, tags, Instagram caption or Facebook caption.
+3. Press **Save changes**. Use **Copy** to paste text elsewhere.
+
+To rewrite it, open "Write it again with Gemini", pick a language and press **Regenerate**. Check the text before you post.
+
+## Schedule on Facebook
+
+First set up your Meta app ([setup.md](setup.md)).
+
+1. When your clips are ready, press **Schedule on Facebook**.
+2. The first time, press **Connect Facebook**, sign in, and allow access to your Page. Close that tab afterwards.
+3. Choose **Which Page?**
+4. Pick the **Start date**.
+5. Under **Post every day at**, set a time. Press **+ Add another time** to post several times a day.
+6. Check the timetable, then press **Schedule N clips**. Keep the page open while they upload.
+
+You can see and change scheduled posts in Meta Business Suite.
 
 ## Make a split-screen clip
 
@@ -37,12 +60,9 @@ In the **Logo (optional)** panel on the right:
 
 The logo appears on the preview and on every clip. Press **Remove** to take it off.
 
-## Add captions
+## Add text to a clip
 
-1. Type the text in the **Caption** box of a clip. Leave it empty for no caption.
-2. In **Caption style**, choose **Position** (Top, Middle, Bottom), **Size** and **Color**.
-
-The style applies to all clips. The text can differ on each clip. Long text wraps to several lines.
+Type it in the **Caption** box of that clip. It is drawn on the video.
 
 ## Reading the progress panel
 

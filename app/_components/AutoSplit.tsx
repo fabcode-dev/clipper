@@ -1,8 +1,9 @@
 "use client";
 import { useState } from "react";
+import { MAX_CLIPS } from "@/lib/types";
+import { fmt } from "../_lib/format";
 import { btn, Label } from "./ui";
 
-export const MAX_CLIPS = 50;
 const PRESETS = [15, 30, 60, 120];
 
 /** Start offsets + lengths covering `total` seconds in chunks of `len` (a tail under 3s is dropped). */
@@ -10,7 +11,7 @@ export function planChunks(total: number, len: number): { start: number; length:
   const out: { start: number; length: number }[] = [];
   for (let s = 0; s < total && out.length < MAX_CLIPS; s += len) {
     const length = Math.min(len, total - s);
-    if (length >= 3 || (out.length === 0 && length > 0.1)) out.push({ start: s, length });
+    if (length >= Math.min(3, len) || (out.length === 0 && length > 0.1)) out.push({ start: s, length });
   }
   return out;
 }
@@ -27,6 +28,8 @@ export default function AutoSplit({
 }) {
   const [len, setLen] = useState(30);
   const count = disabled || len < 1 ? 0 : planChunks(total, len).length;
+  // footage past the last allowed clip (a tail under 3s is dropped anyway)
+  const truncated = count === MAX_CLIPS && total - MAX_CLIPS * len >= 3;
 
   return (
     <div className="space-y-2 rounded-xl border border-white/10 bg-black/20 p-3">
@@ -69,8 +72,14 @@ export default function AutoSplit({
       </div>
       <p className="text-xs text-zinc-400">
         Splits the whole video into back-to-back clips of this length and replaces the current list. You can still edit
-        each one afterwards.{count >= MAX_CLIPS && ` Limited to ${MAX_CLIPS} clips.`}
+        each one afterwards. Up to {MAX_CLIPS} clips.
       </p>
+      {truncated && (
+        <p className="text-xs text-amber-400">
+          {MAX_CLIPS} clips of {len}s cover only the first {fmt(MAX_CLIPS * len)} of {fmt(total)}. Use at least{" "}
+          {Math.ceil(total / MAX_CLIPS)}s per clip to cover the whole video.
+        </p>
+      )}
     </div>
   );
 }

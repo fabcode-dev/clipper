@@ -1,6 +1,7 @@
 "use client";
 import type { Branding } from "@/lib/types";
 import { fileUrl } from "../_lib/format";
+import CaptionOverlay from "./CaptionOverlay";
 
 /**
  * A fixed-aspect "canvas" showing the output framing with the logo and caption
@@ -18,17 +19,9 @@ export default function Frame({
   children: React.ReactNode;
 }) {
   const b = branding;
-  const cap: React.CSSProperties = {
-    fontSize: `${b.captionSize}cqh`,
-    color: b.captionColor,
-    maxWidth: "90cqw",
-    padding: "0.3em 0.5em",
-    left: "50%",
-    transform: b.captionPosition === "center" ? "translate(-50%,-50%)" : "translateX(-50%)",
-    ...(b.captionPosition === "top" && { top: "8cqh" }),
-    ...(b.captionPosition === "center" && { top: "50%" }),
-    ...(b.captionPosition === "bottom" && { bottom: "8cqh" }),
-  };
+  const title = caption?.trim();
+  // with speech captions on, a typed headline moves out of their way (same rule as the renderer)
+  const titlePosition = !b.autoCaptions ? b.captionPosition : b.captionPosition === "top" ? "bottom" : "top";
   return (
     <div
       className="relative mx-auto overflow-hidden rounded-xl bg-black ring-1 ring-white/10"
@@ -48,14 +41,8 @@ export default function Frame({
           }}
         />
       )}
-      {caption?.trim() && (
-        <div
-          className="pointer-events-none absolute whitespace-pre-wrap rounded bg-black/35 text-center font-bold leading-tight [text-shadow:0_0_0.08em_#000,0_0_0.08em_#000]"
-          style={cap}
-        >
-          {caption}
-        </div>
-      )}
+      {title && <CaptionOverlay branding={b} text={title} position={titlePosition} isTitle />}
+      {b.autoCaptions && <CaptionOverlay branding={b} />}
     </div>
   );
 }

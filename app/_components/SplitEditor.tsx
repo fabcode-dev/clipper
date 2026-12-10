@@ -1,10 +1,12 @@
 "use client";
 import { useRef, useState } from "react";
+import { MAX_CLIPS } from "@/lib/types";
 import type { AudioSource, Branding, JobRequest, UploadedFile } from "@/lib/types";
 import { fileUrl, fmt } from "../_lib/format";
 import AutoSplit from "./AutoSplit";
 import Dropzone from "./Dropzone";
 import Frame from "./Frame";
+import Pager, { usePager } from "./Pager";
 import Scrubber from "./Scrubber";
 import TimeInput from "./TimeInput";
 import { Label, btn, btnPrimary, card, field } from "./ui";
@@ -74,6 +76,7 @@ export default function SplitEditor({
   const [bottom, setBottom] = useState<UploadedFile | null>(null);
   const [clips, setClips] = useState<Clip[]>([]);
   const [sel, setSel] = useState<number | null>(null);
+  const pager = usePager(clips);
   const [audio, setAudio] = useState<AudioSource>("top");
   const tp = usePlayer();
   const bp = usePlayer();
@@ -96,6 +99,7 @@ export default function SplitEditor({
     };
     c.duration = Math.min(15, maxDur(c));
     setClips((cs) => [...cs, c]);
+    pager.goToItem(clips.length);
     setSel(c.key);
   }
 
@@ -216,7 +220,7 @@ export default function SplitEditor({
       <div className={`${card} space-y-4`}>
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold text-zinc-100">Split clips</h2>
-          <button type="button" className={btn} disabled={!ready} onClick={addClip}>
+          <button type="button" className={btn} disabled={!ready || clips.length >= MAX_CLIPS} onClick={addClip}>
             + Add clip at playheads
           </button>
         </div>
@@ -243,6 +247,7 @@ export default function SplitEditor({
               caption: "",
             }));
             setClips(next);
+            pager.setPage(0);
             setSel(next[0]?.key ?? null);
           }}
         />
@@ -256,7 +261,9 @@ export default function SplitEditor({
         )}
 
         <div className="space-y-3">
-          {clips.map((c, i) => (
+          {pager.visible.map((c, n) => {
+            const i = pager.offset + n;
+            return (
             <div
               key={c.key}
               onClick={() => setSel(c.key)}
@@ -316,8 +323,11 @@ export default function SplitEditor({
                 onChange={(e) => update(c.key, { caption: e.target.value })}
               />
             </div>
-          ))}
+            );
+          })}
         </div>
+
+        <Pager {...pager} />
 
         <button type="button" className={`${btnPrimary} w-full`} disabled={busy || !ready || clips.length === 0} onClick={generate}>
           {busy ? "Working…" : `Create ${clips.length || ""} split clip${clips.length === 1 ? "" : "s"}`}

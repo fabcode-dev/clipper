@@ -5,9 +5,11 @@ Turn long videos into short clips, right on your own computer.
 - **Clip a video:** cut one video into as many clips as you want, by hand or automatically (every 15s, 30s, 1 min, 2 min or a custom length).
 - **Split screen:** stack two videos, one above the other, into a single vertical clip.
 - **Logo and captions:** add your logo and a caption to any clip.
+- **AI titles and captions:** Google Gemini writes a title, description, tags and Instagram/Facebook captions for each clip (needs `GEMINI_API_KEY` in `.env`).
+- **Facebook scheduling:** upload clips to your Page and publish them daily at the times you choose (needs a Meta app).
 - **Live timer:** see the elapsed time, percent complete and time remaining while clips render.
 
-Videos are processed locally with FFmpeg. Nothing is sent to an outside service.
+Videos are processed locally with FFmpeg. Nothing is sent to an outside service unless you ask for AI titles and captions, which sends a low-resolution copy of that clip to Google Gemini.
 
 ## Quick start
 
